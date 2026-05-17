@@ -1,0 +1,193 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================
+// MULTI-TENANT: Organization (Tenant) Model
+// ============================================
+model Organization {
+  id             Int      @id @default(autoincrement())
+  slug           String   @unique   // URL-friendly identifier e.g. "reliance-retail"
+  name           String              // Display name e.g. "Reliance Retail"
+  logo_url       String?             // Logo image URL
+  primary_color  String   @default("#3b82f6") // Brand color hex
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  users          User[]
+  retailers      Retailer[]
+  products       Product[]
+  orders         Order[]
+  beats          Beat[]
+  collections    Collection[]
+  images         ImageCapture[]
+  expenses       Expense[]
+  gps_logs       GPSLog[]
+}
+
+// ============================================
+// USER MODEL — now scoped to Organization
+// ============================================
+model User {
+  id            Int           @id @default(autoincrement())
+  org_id        Int?
+  org           Organization? @relation(fields: [org_id], references: [id])
+  name          String
+  role          String        // SuperAdmin, OrgAdmin, Manager, Salesperson, Distributor, Retailer
+  phone         String        @unique
+  employee_id   String?       @unique
+  region        String?
+  manager_id    Int?
+  active_status Boolean       @default(true)
+  
+  gps_logs      GPSLog[]
+  orders        Order[]
+  beats_assigned Beat[] @relation("AssignedBeats")
+  beats_managed  Beat[] @relation("ManagedBeats")
+  collections   Collection[]
+  images        ImageCapture[]
+  expenses      Expense[]
+}
+
+model Retailer {
+  id            Int           @id @default(autoincrement())
+  org_id        Int
+  org           Organization  @relation(fields: [org_id], references: [id])
+  retailer_id   String        @unique
+  shop_name     String
+  owner_name    String
+  phone         String
+  address       String
+  lat           Float
+  lng           Float
+  category      String
+  distributor   String
+  route         String
+  credit_limit  Float
+
+  orders        Order[]
+  beat_retailers RetailerBeat[]
+  collections   Collection[]
+  images        ImageCapture[]
+}
+
+model GPSLog {
+  id        Int           @id @default(autoincrement())
+  org_id    Int
+  org       Organization  @relation(fields: [org_id], references: [id])
+  user_id   Int
+  user      User          @relation(fields: [user_id], references: [id])
+  lat       Float
+  lng       Float
+  speed     Float?
+  timestamp DateTime      @default(now())
+}
+
+model Product {
+  id                Int           @id @default(autoincrement())
+  org_id            Int
+  org               Organization  @relation(fields: [org_id], references: [id])
+  sku               String        @unique
+  name              String
+  mrp               Float
+  distributor_price Float
+  stock             Int
+
+  orderItems        OrderItem[]
+}
+
+model Order {
+  id             Int           @id @default(autoincrement())
+  org_id         Int
+  org            Organization  @relation(fields: [org_id], references: [id])
+  order_id       String        @unique
+  retailer_id    Int
+  retailer       Retailer      @relation(fields: [retailer_id], references: [id])
+  salesperson_id Int
+  salesperson    User          @relation(fields: [salesperson_id], references: [id])
+  order_value    Float
+  order_status   String        // Pending, Approved, Delivered
+
+  items          OrderItem[]
+  createdAt      DateTime      @default(now())
+}
+
+model OrderItem {
+  id         Int     @id @default(autoincrement())
+  order_id   Int
+  order      Order   @relation(fields: [order_id], references: [id])
+  product_id Int
+  product    Product @relation(fields: [product_id], references: [id])
+  quantity   Int
+  price      Float
+}
+
+model Beat {
+  id             Int           @id @default(autoincrement())
+  org_id         Int
+  org            Organization  @relation(fields: [org_id], references: [id])
+  name           String
+  manager_id     Int
+  manager        User          @relation("ManagedBeats", fields: [manager_id], references: [id])
+  salesperson_id Int
+  salesperson    User          @relation("AssignedBeats", fields: [salesperson_id], references: [id])
+  assigned_date  DateTime
+  status         String        // Active, Completed
+  createdAt      DateTime      @default(now())
+
+  retailers      RetailerBeat[]
+}
+
+model RetailerBeat {
+  id          Int      @id @default(autoincrement())
+  beat_id     Int
+  beat        Beat     @relation(fields: [beat_id], references: [id])
+  retailer_id Int
+  retailer    Retailer @relation(fields: [retailer_id], references: [id])
+}
+
+model Collection {
+  id               Int           @id @default(autoincrement())
+  org_id           Int
+  org              Organization  @relation(fields: [org_id], references: [id])
+  retailer_id      Int
+  retailer         Retailer      @relation(fields: [retailer_id], references: [id])
+  salesperson_id   Int
+  salesperson      User          @relation(fields: [salesperson_id], references: [id])
+  amount           Float
+  payment_mode     String        // Cash, UPI, Cheque
+  reference_number String?
+  proof_image_url  String?
+  status           String        // Pending, Approved, Rejected
+  createdAt        DateTime      @default(now())
+}
+
+model ImageCapture {
+  id             Int           @id @default(autoincrement())
+  org_id         Int
+  org            Organization  @relation(fields: [org_id], references: [id])
+  retailer_id    Int
+  retailer       Retailer      @relation(fields: [retailer_id], references: [id])
+  salesperson_id Int
+  salesperson    User          @relation(fields: [salesperson_id], references: [id])
+  image_type     String        // Shelf, Competitor, Compliance
+  image_url      String
+  createdAt      DateTime      @default(now())
+}
+
+model Expense {
+  id             Int           @id @default(autoincrement())
+  org_id         Int
+  org            Organization  @relation(fields: [org_id], references: [id])
+  salesperson_id Int
+  salesperson    User          @relation(fields: [salesperson_id], references: [id])
+  category       String        // Fuel, Travel, Lodging, Meals
+  amount         Float
+  receipt_url    String?
+  status         String        // Pending, Approved, Rejected
+  createdAt      DateTime      @default(now())
+}
